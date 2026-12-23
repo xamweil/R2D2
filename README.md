@@ -50,8 +50,9 @@ Top-level folders correspond to body parts:
 ```text
 Body/
 Head/
-LeftLeg/
-RightLeg/
+Legs/
+    LeftLeg/
+    RightLeg/
 ````
 
 Inside each body part folder, the layout follows the same idea:
@@ -67,8 +68,8 @@ Examples:
 ```text
 Body/BodyJetson/
 Head/HeadRaspberry/
-LeftLeg/LeftLegEsp32c3/
-RightLeg/RightLegEsp32c3/
+Legs/LeftLeg/LeftLegEsp32c3/
+Legs/RightLeg/RightLegEsp32c3/
 ```
 
 This keeps the software aligned with the physical system and makes the project easier to navigate.

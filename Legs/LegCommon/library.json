@@ -1,0 +1,7 @@
+{
+  "name": "LegCommon",
+  "version": "0.1.0",
+  "description": "Code shared by the left and right leg ESP32-C3 firmwares (buttons, LD2410 radar, micro-ROS node).",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

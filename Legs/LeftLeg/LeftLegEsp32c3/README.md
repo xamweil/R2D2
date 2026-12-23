@@ -14,14 +14,15 @@ Published topics:
 - `/leg_l/radar` (`leg_msg/msg/Ld2410State`)
 ## TODO:
 * There is no propper recovery on connection lost to the client. Must be implemented! (Quickfix powercycle esp)
-* Rewrite to make config file for Right and left leg, make code generic and replace Right leg files with link to left leg.
 ## What’s here
 
 - `src/main.cpp` – top-level wiring, pin definitions, and loop
-- `include/button.h`, `src/button.cpp` – debounced button press detection
-- `include/radar.h`, `src/radar.cpp` – LD2410 handling
-- `include/micro_ros_node.h`, `src/micro_ros_node.cpp` – micro-ROS Wi-Fi transport and publishers
-- `include/secrets.h` – Wi-Fi credentials, not committed
+- `platformio.ini` – extends the shared `[leg_common]` env from `Legs/leg.ini`
+- `include/secrets.h` – Wi-Fi credentials, not committed (copy `include/secrets_template.h`)
+
+The button, radar and micro-ROS node classes are shared with the other leg and live in
+[`Legs/LegCommon`](../../LegCommon). See [`Legs/README.md`](../../README.md)
+for how to add code that only this leg uses.
 
 ## Hardware
 
