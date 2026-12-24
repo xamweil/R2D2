@@ -4,6 +4,7 @@
 #include "HeadMotor.h"
 #include "ShoulderMotor.h"
 #include "MPUData.h"
+#include "AnglePotentiometer.h"
 
 #include <array>
 #include <cstddef>
@@ -56,6 +57,9 @@ class SerialProcessor {
         uint8_t active_sof_ = 0;
 
         std::array<MPUData, IMU_COUNT> imus_{};
+
+        AnglePotentiometer shoulderPotLeft_{26, 2048, 1592};
+        AnglePotentiometer shoulderPotRight_{27, 2048, 1592};
 
         Motors motors_;
         std::array<MotorBase*, MOTOR_COUNT> motor_ptrs_{};

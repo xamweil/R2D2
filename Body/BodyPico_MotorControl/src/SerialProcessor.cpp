@@ -50,15 +50,21 @@ void SerialProcessor::setup() {
         motor_ptrs_[i]->setEnabled(false);
     }
 
+    /* Angle potentiometer */
+    analogReadResolution(12);
+    shoulderPotLeft_.setup();
+    shoulderPotRight_.setup();
+
+    /* IMU's */
     imus_[IMU_BODY].setData(0, 0, 16384, 1);
     imus_[IMU_LEG_L_LEG].setData(0, 0, 16384, 1);
     imus_[IMU_LEG_R_LEG].setData(0, 0, 16384, 1);
 
     // Only head motor active for now
-    if (motor_allowed_[1]) {
-        motors_.head.setEnabled(true);
-        motors_.head.homing();
-    }
+    // if (motor_allowed_[1]) {
+    //     motors_.head.setEnabled(true);
+    //     motors_.head.homing();
+    // }
 
     _resetParser();
 }
@@ -72,7 +78,7 @@ void SerialProcessor::_resetParser() {
 void SerialProcessor::process() {
     while (Serial.available() > 0) {
         const uint8_t b = static_cast<uint8_t>(Serial.read());
-
+ 
         // Waiting for SOF
         if (active_sof_ == 0) {
             if (b == MOTOR_SOF) {
@@ -115,13 +121,32 @@ void SerialProcessor::process() {
 void SerialProcessor::updateMotors() {
     //motors_.shoulderLeft.tryHoming();
     //motors_.shoulderRight.tryHoming();
-    for (size_t i = 0; i < MOTOR_COUNT; ++i) {
-        if (!motor_allowed_[i]) {
-            _stopMotorForSafety(i);
-        }
+    // for (size_t i = 0; i < MOTOR_COUNT; ++i) {
+    //     if (!motor_allowed_[i]) {
+    //         _stopMotorForSafety(i);
+    //     }
 
-        motor_ptrs_[i]->update();
-    }
+    //     motor_ptrs_[i]->update();
+    // }
+    shoulderPotLeft_.update();
+    shoulderPotRight_.update();
+
+    // Print every 250 ms
+    static uint32_t lastPrint = 0;
+    const uint32_t now = millis();
+
+    if (now - lastPrint < 250) return;
+    lastPrint = now;
+
+    Serial.print("Left: ");
+    Serial.print(shoulderPotLeft_.getRawValue());
+    Serial.print(" | Angle: ");
+    Serial.print(shoulderPotLeft_.getAngle(), 2);
+
+    Serial.print("    Right: ");
+    Serial.print(shoulderPotRight_.getRawValue());
+    Serial.print(" | Angle: ");
+    Serial.println(shoulderPotRight_.getAngle(), 2);
 }
 
 void SerialProcessor::_stopMotorForSafety(size_t motorIndex) {

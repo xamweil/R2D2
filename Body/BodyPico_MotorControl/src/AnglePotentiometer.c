@@ -1,0 +1,41 @@
+#include "AnglePotentiometer.h"
+
+AnglePotentiometer::AnglePotentiometer(uint8_t pin, uint16_t calibration0, uint16_t calibration20): 
+    _pin(pin),
+    _calibration0(calibration0),
+    _calibration20(calibration1) {}
+
+void AnglePotentiometer::setup() {
+    pinMode(_pin, INPUT);
+    
+    const float span = static_cast<float>(_calibration20)
+                     - _calibration0;
+
+    _angleFactor = (span != 0.0f) ? (CALLIBRATION_POINT1 - CALLIBRATION_POINT0) / span : 0.0f;
+    _valid = false;
+}
+
+void AnglePotentiometer::update() {
+    _rawValue = analogRead(_pin);
+    const float raw = _rawValue;
+
+    if (_angleFactor == 0.0f) return;
+
+        _currentAngle = CALLIBRATION_POINT0
+                  + (static_cast<float>(_rawValue) - _calibration0)
+                  * _angleFactor;
+    _lastUpdate = millis();
+    _valid = true;
+}
+
+float AnglePotentiometer::getAngle() const {
+    return _currentAngle;
+}
+
+bool AnglePotentiometer::isValid() const {
+    return _valid && (static_cast<uint32_t>(millis()) - _lastUpdate < 500U);
+}
+
+uint16_t AnglePotentiometer::getRawValue() const {
+    return _rawValue;
+}
