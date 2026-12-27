@@ -14,6 +14,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(serial_msg REQUIRED)
 find_package(tcp_msg REQUIRED)
+find_package(leg_msg REQUIRED)
 
 # include(FetchContent)
 # FetchContent_Declare(
@@ -29,7 +30,7 @@ add_executable(${PROJECT_NAME}
   src/SerialPort.cpp
 )
 
-ament_target_dependencies(${PROJECT_NAME} rclcpp serial_msg tcp_msg)
+ament_target_dependencies(${PROJECT_NAME} rclcpp serial_msg tcp_msg leg_msg)
 # target_link_libraries(${PROJECT_NAME} serial)
 #
 # target_include_directories(${PROJECT_NAME} PRIVATE

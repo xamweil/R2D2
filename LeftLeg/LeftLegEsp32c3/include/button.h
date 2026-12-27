@@ -10,6 +10,7 @@ class Button{
         void update();
 
         bool wasPressed();
+        bool isPressed() const;
         uint8_t buttonId() const;
 
     private:

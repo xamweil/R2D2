@@ -61,6 +61,19 @@ MotorControl::MotorControl() : Node("motor_control") {
             this->imu_callback(imu_protocol::IMU_leg_r_leg, msg);
         });
 
+    leg_l_taster_sub_ = this->create_subscription<leg_msg::msg::TasterEvent>(
+        "/leg_l/taster_event", queue_size,
+        [this](const leg_msg::msg::TasterEvent &msg) {
+            // TODO: cmd_sub overwrites the values set here
+            auto &m = motor_frame_[motor_protocol::M_drive_l];
+            m.enable = true;
+            m.direction = msg.button_id == 1;
+            m.angle_set = false;
+            m.velocity_set = true;
+            m.velocity_value = MIDDLE_LEG_VELOCITY;
+            schedule_send();
+        });
+
     imu_timer_ = this->create_wall_timer(
         IMU_SEND_PERIOD_MS, [this]() { this->send_imu_frame(); });
 }

@@ -3,6 +3,7 @@
 #include "MotorBase.h"
 #include "HeadMotor.h"
 #include "ShoulderMotor.h"
+#include "MiddleLegMotor.h"
 #include "MPUData.h"
 
 #include <array>
@@ -16,7 +17,7 @@ struct Motors
     // 1 = head
     // 2 = shoulderLeft
     // 3 = shoulderRight
-    HeadMotor middleLeg;
+    MiddleLegMotor middleLeg;
     HeadMotor head;
     ShoulderMotor shoulderLeft;
     ShoulderMotor shoulderRight;
@@ -62,7 +63,7 @@ class SerialProcessor {
 
         // Safety mask for development
         std::array<bool, MOTOR_COUNT> motor_allowed_ = {
-            false,  // mid
+            true,  // middle leg
             true,   // head
             true,  // shoulder_l
             true,  // shoulder_r

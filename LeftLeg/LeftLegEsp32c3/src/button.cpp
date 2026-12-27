@@ -44,6 +44,10 @@ bool Button::wasPressed() {
     return false;
 }
 
+bool Button::isPressed() const {
+  return stable_state_ == LOW;  // LOW is pressed (INPUT_PULLUP)
+}
+
 uint8_t Button::buttonId() const {
   return button_id_;
 }

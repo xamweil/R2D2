@@ -12,6 +12,7 @@
   <depend>rclcpp</depend>
   <depend>serial_msg</depend>
   <depend>tcp_msg</depend>
+  <depend>leg_msg</depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

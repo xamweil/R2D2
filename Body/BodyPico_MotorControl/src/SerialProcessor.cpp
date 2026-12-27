@@ -30,7 +30,7 @@
 SerialProcessor::SerialProcessor()
     : imus_{},
       motors_{
-          HeadMotor(2, 6, 21, 200),                              // middleLeg (index 0)
+          MiddleLegMotor(2, 6, 21, 200),                        // middleLeg (index 0)
           HeadMotor(3, 7, 20, 200 * 8),                          // head      (index 1)
           ShoulderMotor(4, 8, 19, 200*16, imus_[IMU_BODY], imus_[IMU_LEG_L_LEG], -30, 15), // left
           ShoulderMotor(5, 9, 18, 200*16, imus_[IMU_BODY], imus_[IMU_LEG_R_LEG], -30, 15)  // right
@@ -130,9 +130,7 @@ void SerialProcessor::_stopMotorForSafety(size_t motorIndex) {
     motor->setTargetVelocity(0);
 
     // Only HeadMotor has angle/velocity mode switching
-    if (motorIndex == 0) {
-        motors_.middleLeg.setAngleMode(false);
-    } else if (motorIndex == 1) {
+    if (motorIndex == 1) {
         motors_.head.setAngleMode(false);
     }
 }

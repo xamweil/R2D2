@@ -12,6 +12,10 @@
 #include <serial_msg/msg/motor_command.hpp>
 #include <tcp_msg/msg/mpu6500_sample.hpp>
 
+#include <leg_msg/msg/taster_event.hpp>
+#include <leg_msg/msg/ld2410_state.hpp>
+#include <cstdint>
+
 class MotorControl : public rclcpp::Node {
 public:
     explicit MotorControl();
@@ -21,6 +25,8 @@ private:
     static constexpr std::chrono::seconds RECONNECT_INTERVAL_S{3};
     static constexpr std::chrono::milliseconds IMU_SEND_PERIOD_MS{25};   // 40 Hz
     static constexpr std::chrono::milliseconds IMU_STALE_AFTER_MS{100};
+
+    static constexpr uint8_t MIDDLE_LEG_VELOCITY = 100;
 
     struct CachedImu {
         tcp_msg::msg::MPU6500Sample msg{};
@@ -46,6 +52,8 @@ private:
     rclcpp::Subscription<tcp_msg::msg::MPU6500Sample>::SharedPtr leg_l_leg_sub_;
     rclcpp::Subscription<tcp_msg::msg::MPU6500Sample>::SharedPtr leg_r_foot_sub_;
     rclcpp::Subscription<tcp_msg::msg::MPU6500Sample>::SharedPtr leg_r_leg_sub_;
+
+    rclcpp::Subscription<leg_msg::msg::TasterEvent>::SharedPtr leg_l_taster_sub_;
 
     rclcpp::TimerBase::SharedPtr cooldown_timer_;
     rclcpp::TimerBase::SharedPtr reconnect_timer_;

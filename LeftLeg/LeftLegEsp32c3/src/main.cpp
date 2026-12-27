@@ -59,6 +59,19 @@ MicroRosNode ros_node(
 
 unsigned long last_radar_publish_ms = 0;
 
+constexpr unsigned long BUTTON_REPEAT_MS = 100;
+unsigned long last_button1_ms = 0;
+unsigned long last_button2_ms = 0;
+
+void publishWhileHeld(Button &button, unsigned long &last_ms) {
+  const unsigned long now = millis();
+  if (button.wasPressed() ||
+      (button.isPressed() && now - last_ms >= BUTTON_REPEAT_MS)) {
+    ros_node.publishButtonPress(button.buttonId());
+    last_ms = now;
+  }
+}
+
 void setup() {
   Serial.begin(MONITOR_BAUD);
   delay(1000);
@@ -86,15 +99,8 @@ void setup() {
 void loop() {
   button1.update();
   button2.update();
-
-  if (button1.wasPressed()) {
-    ros_node.publishButtonPress(button1.buttonId());
-  }
-
-  if (button2.wasPressed()) {
-    ros_node.publishButtonPress(button2.buttonId());
-    
-  }
+  publishWhileHeld(button1, last_button1_ms);
+  publishWhileHeld(button2, last_button2_ms);
 
   radar.update();
 
