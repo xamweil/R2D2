@@ -160,7 +160,10 @@ void SerialProcessor::_handleMotorFrame() {
         const bool velocity_set = (bits & (1U << 3)) != 0;
 
         motor->setEnabled(enable);
-        motor->setDirection(direction);
+        // middle leg picks its direction in jog()
+        if (i != 0) {
+            motor->setDirection(direction);
+        }
 
         const size_t off = 4 + (i * 5);
 
@@ -172,6 +175,11 @@ void SerialProcessor::_handleMotorFrame() {
             velocity = 100;
         }
 
+        if (i == 0) {
+            if (velocity_set) {
+                motors_.middleLeg.jog(velocity, direction);
+            }
+        }
         // HeadMotor supports angle mode / velocity mode
         if (i == 1) {
             HeadMotor* hm = &motors_.head;

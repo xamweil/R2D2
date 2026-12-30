@@ -10,6 +10,12 @@ public:
 
     void setup() override;
     void update() override;
+    void jog(uint8_t velocity, bool direction);  // expires after JOG_TIMEOUT_US
+
+private:
+    static constexpr uint64_t JOG_TIMEOUT_US = 200000ULL;  // 2 missed repeats
+    uint64_t _lastJogUs = 0;
+    bool _jogDirection = false;
 };
 
 #endif // MIDDLE_FOOT_MOTOR_H
