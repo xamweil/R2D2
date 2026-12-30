@@ -3,6 +3,11 @@
 #include "motor_protocol.h"
 #include "imu_protocol.h"
 #include "SerialPort.h"
+#include "pico_protocol.h"
+
+#include <array>
+#include <chrono>
+#include <mutex>
 
 #include <rclcpp/executors.hpp>
 #include <rclcpp/node.hpp>
@@ -19,12 +24,18 @@
 class MotorControl : public rclcpp::Node {
 public:
     explicit MotorControl();
+    // False means no recent telemetry, not that every sensor is invalid.
+    // Individual validity is encoded in the returned valid_mask.
+    bool get_voted_angles(pico_protocol::VotedAngles& out) const;
+
 
 private:
     static constexpr std::chrono::milliseconds SEND_COOLDOWN_MS{50};
     static constexpr std::chrono::seconds RECONNECT_INTERVAL_S{3};
     static constexpr std::chrono::milliseconds IMU_SEND_PERIOD_MS{25};   // 40 Hz
     static constexpr std::chrono::milliseconds IMU_STALE_AFTER_MS{100};
+    static constexpr std::chrono::milliseconds VOTED_STALE_AFTER_MS{100};
+    static constexpr std::chrono::seconds VOTED_DEBUG_PERIOD_S{1};
 
     static constexpr uint8_t MIDDLE_LEG_VELOCITY = 100;
 
@@ -58,6 +69,13 @@ private:
     rclcpp::TimerBase::SharedPtr cooldown_timer_;
     rclcpp::TimerBase::SharedPtr reconnect_timer_;
     rclcpp::TimerBase::SharedPtr imu_timer_;
+    rclcpp::TimerBase::SharedPtr voted_debug_timer_;
+
+    // The serial reader thread updates this cache; ROS callbacks may read it.
+    mutable std::mutex voted_mutex_;
+    pico_protocol::VotedAngles voted_angles_{};
+    std::chrono::steady_clock::time_point voted_rx_time_{};
+    bool voted_received_ = false;
 
     SerialPort serial_;
 
@@ -71,4 +89,6 @@ private:
     void send_imu_frame();
     void send_motor_frame();
     void try_serial_reconnect();
+    void handle_pico_packet(const pico_protocol::Packet& packet);
+    void log_voted_angles();
 };

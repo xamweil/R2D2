@@ -1,142 +1,135 @@
 #include "SerialPort.h"
 
-#include <fcntl.h>
-#include <rclcpp/logger.hpp>
 #include <rclcpp/logging.hpp>
-#include <rmw/types.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <termios.h>
 #include <unistd.h>
 
 #include <array>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <string>
+#include <cerrno>
+#include <chrono>
+#include <utility>
 
-/*
- * References:
- * https://tldp.org/HOWTO/Serial-Programming-HOWTO/index.html
- * https://blog.mbedded.ninja/programming/operating-systems/linux/linux-serial-ports-using-c-cpp/
- */
+namespace {
+constexpr int READ_POLL_MS = 50;
+constexpr std::chrono::milliseconds WRITE_TIMEOUT{20};
+constexpr speed_t BAUD_RATE = B115200;
+} // namespace
 
-SerialPort::SerialPort() : logger_(rclcpp::get_logger("serial")) {
-}
+SerialPort::SerialPort(FrameHandler handler)
+    : logger_(rclcpp::get_logger("serial")), handler_(std::move(handler)) {}
 
-bool SerialPort::connect(const char *port_name) {
+SerialPort::~SerialPort() { disconnect(); }
+
+bool SerialPort::connect(const char* port_name) {
+    // Copy first: reconnect() may pass port_name_.c_str().
+    const std::string name(port_name);
     disconnect();
-    port_name_ = port_name;
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
-    serial_port_fd_ = open(port_name, O_RDWR);
-
-    if (serial_port_fd_ < 0) {
-        return false;
-    }
+    port_name_ = name;
+    const int fd = open(port_name_.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return false;
 
     termios tty{};
-    if (tcgetattr(serial_port_fd_, &tty) != 0) {
-        close(serial_port_fd_);
-        return false;
-    }
+    if (tcgetattr(fd, &tty) != 0) { close(fd); return false; }
+    cfmakeraw(&tty);
+    tty.c_cflag &= ~(PARENB | CSTOPB | CSIZE | CRTSCTS);
+    tty.c_cflag |= CS8 | CREAD | CLOCAL;
+    tty.c_iflag &= ~(IXON | IXOFF | IXANY | INPCK | IGNPAR);
+    tty.c_cc[VTIME] = 0;
+    tty.c_cc[VMIN] = 1;
+    cfsetispeed(&tty, BAUD_RATE);
+    cfsetospeed(&tty, BAUD_RATE);
+    if (tcsetattr(fd, TCSANOW, &tty) != 0) { close(fd); return false; }
+    // Drop buffered bytes belonging to a previous connection.
+    if (tcflush(fd, TCIFLUSH) != 0) { close(fd); return false; }
 
-    tty.c_cflag &= ~PARENB;        // No parity bit
-    tty.c_cflag &= ~CSTOPB;        // One stop bit
-    tty.c_cflag &= ~CSIZE;         // Clear size bits
-    tty.c_cflag |= CS8;            // 8 data bits
-    tty.c_cflag &= ~CRTSCTS;       // No hardware flow control
-    tty.c_cflag |= CREAD | CLOCAL; // Turn on READ, ignore ctrl lines
-
-    tty.c_lflag &= ~ICANON; // Non-canonical mode
-    tty.c_lflag &= ~ECHO;   // Disable echo
-    tty.c_lflag &= ~ECHOE;  // Disable erasure
-    tty.c_lflag &= ~ECHONL; // Disable new-line echo
-    tty.c_lflag &= ~ISIG;   // Disable interpretation of signals
-
-    tty.c_iflag &= ~(IXON | IXOFF | IXANY); // Turn off s/w flow ctrl
-    tty.c_iflag &= ~(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR |
-                     ICRNL); // Disable any special handling of received bytes
-
-    tty.c_oflag &= ~OPOST; // Prevent special interpretation of output bytes
-    tty.c_oflag &=
-        ~ONLCR; // Prevent conversion of newline to carriage return/line feed
-
-    tty.c_cc[VTIME] = 10; // Wait for up to 1s (10 deciseconds), returning as
-                          // soon as any data is received.
-    tty.c_cc[VMIN] = 0;
-
-    speed_t baud_rate = B115200;
-    cfsetispeed(&tty, baud_rate);
-    cfsetospeed(&tty, baud_rate);
-
-    if (tcsetattr(serial_port_fd_, TCSANOW, &tty) != 0) {
-        close(serial_port_fd_);
-        return false;
-    }
-
+    serial_port_fd_ = fd;
     connected_ = true;
-    listener_thread_ = std::thread(&SerialPort::listen, this);
+    try {
+        listener_thread_ = std::thread(&SerialPort::listen, this);
+    } catch (...) {
+        connected_ = false;
+        close(serial_port_fd_);
+        serial_port_fd_ = -1;
+        return false;
+    }
     return true;
 }
 
-std::string SerialPort::read_line() {
-    std::string read_buffer_;
-    std::array<char, 256> temp_buffer{};
-
+void SerialPort::listen() {
+    pico_protocol::Decoder decoder;
+    std::array<uint8_t, 256> buffer{};
+    pollfd event{serial_port_fd_, POLLIN, 0};
     while (connected_) {
-        ssize_t bytes_read =
-            read(serial_port_fd_, temp_buffer.data(), temp_buffer.size());
-
-        if (bytes_read > 0) {
-            read_buffer_.append(temp_buffer.data(), bytes_read);
-
-            size_t newline_pos = read_buffer_.find('\n');
-            if (newline_pos != std::string::npos) {
-                std::string line = read_buffer_.substr(0, newline_pos);
-                read_buffer_.erase(0, newline_pos + 1);
-
-                if (!line.empty() && line.back() == '\r') {
-                    line.pop_back();
-                }
-                return line;
-            }
-        } else if (bytes_read == 0) {
-            // Timeout based on VTIME setting
-            continue;
-        } else {
-            // Error occurred
+        event.revents = 0;
+        const int ready = poll(&event, 1, READ_POLL_MS);
+        if (!connected_) break;
+        if (ready < 0) {
+            if (errno == EINTR) continue;
             break;
         }
+        if (ready == 0) {
+            // Return packets are sent contiguously; abandon a partial idle frame.
+            decoder.reset();
+            continue;
+        }
+        if (event.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+        if (!(event.revents & POLLIN)) continue;
+
+        const ssize_t count = read(serial_port_fd_, buffer.data(), buffer.size());
+        if (count < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
+            break;
+        }
+        if (count == 0) break;
+        for (ssize_t i = 0; i < count; ++i) {
+            decoder.push(buffer[static_cast<std::size_t>(i)], [this](const auto& packet) {
+                if (connected_ && handler_) handler_(packet);
+            });
+        }
     }
-    return "";
+    // The ROS executor owns reconnect/close. A listener failure must be visible to it.
+    if (connected_.exchange(false)) {
+        RCLCPP_WARN(logger_, "Pico serial listener stopped; reconnect required");
+    }
 }
 
-void SerialPort::listen() {
-    while (connected_) {
-        std::string line = read_line();
-        RCLCPP_INFO(logger_, "%s", line.c_str());
+bool SerialPort::write_data(const uint8_t* data, std::size_t size) const {
+    if (!connected_) return false;
+    // Called only by the single-threaded ROS executor, like connect/disconnect.
+    const auto deadline = std::chrono::steady_clock::now() + WRITE_TIMEOUT;
+    std::size_t sent = 0;
+    while (sent < size && connected_) {
+        if (std::chrono::steady_clock::now() >= deadline) return false;
+        const ssize_t count = write(serial_port_fd_, data + sent, size - sent);
+        if (count > 0) { sent += static_cast<std::size_t>(count); continue; }
+        if (count < 0 && errno == EINTR) continue;
+        if (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK) return false;
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0) return false;
+        pollfd event{serial_port_fd_, POLLOUT, 0};
+        const int ready = poll(&event, 1, static_cast<int>(remaining));
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0 || (event.revents & (POLLERR | POLLHUP | POLLNVAL))) return false;
     }
-}
-
-bool SerialPort::write_data(const uint8_t *data, size_t size) const {
-    const ssize_t bytes_written = write(serial_port_fd_, data, size);
-    return bytes_written >= 0 && static_cast<size_t>(bytes_written) == size;
+    return sent == size;
 }
 
 bool SerialPort::reconnect() {
-    disconnect();
-    if (port_name_.empty())
-        return false;
+    if (port_name_.empty()) return false;
     return connect(port_name_.c_str());
 }
 
 void SerialPort::disconnect() {
-    if (connected_) {
-        connected_ = false;
+    // Stop the reader and join even if it already reported a disconnect.
+    connected_ = false;
+    if (listener_thread_.joinable()) listener_thread_.join();
+    if (serial_port_fd_ >= 0) {
         close(serial_port_fd_);
-        if (listener_thread_.joinable())
-            listener_thread_.join();
+        serial_port_fd_ = -1;
     }
 }
 
-[[nodiscard]] bool SerialPort::is_connected() const {
-    return connected_;
-}
+bool SerialPort::is_connected() const { return connected_; }

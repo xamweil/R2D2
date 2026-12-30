@@ -59,7 +59,7 @@ MicroRosNode ros_node(
 
 unsigned long last_radar_publish_ms = 0;
 
-constexpr unsigned long BUTTON_REPEAT_MS = 100;
+constexpr unsigned long BUTTON_REPEAT_MS = 20;
 unsigned long last_button1_ms = 0;
 unsigned long last_button2_ms = 0;
 
