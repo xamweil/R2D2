@@ -1,14 +1,14 @@
 #include "AnglePotentiometer.h"
 
-AnglePotentiometer::AnglePotentiometer(uint8_t pin, uint16_t calibration0, uint16_t calibration20): 
+AnglePotentiometer::AnglePotentiometer(uint8_t pin, uint16_t calibration0, uint16_t calibration1): 
     _pin(pin),
     _calibration0(calibration0),
-    _calibration20(calibration1) {}
+    _calibration1(calibration1) {}
 
 void AnglePotentiometer::setup() {
     pinMode(_pin, INPUT);
     
-    const float span = static_cast<float>(_calibration20)
+    const float span = static_cast<float>(_calibration1)
                      - _calibration0;
 
     _angleFactor = (span != 0.0f) ? (CALLIBRATION_POINT1 - CALLIBRATION_POINT0) / span : 0.0f;

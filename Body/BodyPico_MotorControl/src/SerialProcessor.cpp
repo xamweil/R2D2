@@ -29,6 +29,16 @@
 
 SerialProcessor::SerialProcessor()
     : imus_{},
+    sensorVoting_{SensorVoting::Inputs{
+          imus_[IMU_BODY],
+          imus_[IMU_LEG_L_LEG],
+          imus_[IMU_LEG_R_LEG],
+          imus_[IMU_LEG_L_FOOT],
+          imus_[IMU_LEG_R_FOOT],
+          imus_[IMU_HEAD],
+          shoulderPotLeft_,
+          shoulderPotRight_
+      }},
       motors_{
           MiddleLegMotor(2, 6, 21, 200),                        // middleLeg (index 0)
           HeadMotor(3, 7, 20, 200 * 8),                          // head      (index 1)
@@ -50,15 +60,8 @@ void SerialProcessor::setup() {
         motor_ptrs_[i]->setEnabled(false);
     }
 
-    /* Angle potentiometer */
-    analogReadResolution(12);
-    shoulderPotLeft_.setup();
-    shoulderPotRight_.setup();
-
-    /* IMU's */
-    imus_[IMU_BODY].setData(0, 0, 16384, 1);
-    imus_[IMU_LEG_L_LEG].setData(0, 0, 16384, 1);
-    imus_[IMU_LEG_R_LEG].setData(0, 0, 16384, 1);
+    /* Sensor Voting */
+    sensorVoting_.setup();
 
     // Only head motor active for now
     // if (motor_allowed_[1]) {
@@ -78,14 +81,18 @@ void SerialProcessor::_resetParser() {
 void SerialProcessor::process() {
     while (Serial.available() > 0) {
         const uint8_t b = static_cast<uint8_t>(Serial.read());
+
+        ++serialByteCount_;
  
         // Waiting for SOF
         if (active_sof_ == 0) {
             if (b == MOTOR_SOF) {
+                ++motorSofCount_;
                 active_sof_ = MOTOR_SOF;
                 expected_size_ = MOTOR_FRAME_SIZE;
                 index_ = 0;
             } else if (b == IMU_SOF) {
+                ++imuSofCount_;
                 active_sof_ = IMU_SOF;
                 expected_size_ = IMU_FRAME_SIZE;
                 index_ = 0;
@@ -128,25 +135,9 @@ void SerialProcessor::updateMotors() {
 
     //     motor_ptrs_[i]->update();
     // }
-    shoulderPotLeft_.update();
-    shoulderPotRight_.update();
-
-    // Print every 250 ms
-    static uint32_t lastPrint = 0;
-    const uint32_t now = millis();
-
-    if (now - lastPrint < 250) return;
-    lastPrint = now;
-
-    Serial.print("Left: ");
-    Serial.print(shoulderPotLeft_.getRawValue());
-    Serial.print(" | Angle: ");
-    Serial.print(shoulderPotLeft_.getAngle(), 2);
-
-    Serial.print("    Right: ");
-    Serial.print(shoulderPotRight_.getRawValue());
-    Serial.print(" | Angle: ");
-    Serial.println(shoulderPotRight_.getAngle(), 2);
+    sensorVoting_.update();
+    _sendVotedAngles();
+    _reportSensorFailures();
 }
 
 void SerialProcessor::_stopMotorForSafety(size_t motorIndex) {
@@ -257,6 +248,7 @@ void SerialProcessor::_handleImuFrame() {
     // Frame layout:
     // 6 IMUs, each 10 bytes:
     // int16 ax, int16 ay, int16 az, uint32 ts_ms
+    ++imuFrameCount_;
 
     for (size_t i = 0; i < IMU_COUNT; ++i) {
         const size_t off = i * 10;
@@ -283,3 +275,122 @@ void SerialProcessor::_handleImuFrame() {
         imus_[i].setData(accel_x, accel_y, accel_z, ts_ms);
     }
 }
+<<<<<<< HEAD
+=======
+
+bool SerialProcessor::_writePacket(
+    const uint8_t* data, size_t size) {
+
+    if (size == 0) return false;
+
+    if (Serial.availableForWrite() < static_cast<int>(size))
+        return false;
+
+    return Serial.write(data, size) == size;
+}
+
+void SerialProcessor::_sendVotedAngles() {
+    static uint32_t lastSend = 0;
+    static uint16_t sequence = 0;
+
+    const uint32_t now = millis();
+
+    if (now - lastSend < VOTED_SEND_PERIOD_MS) return;
+    lastSend = now;
+
+    pico_protocol::VotedAngles frame{};
+    frame.sequence = sequence++;
+
+    for (size_t i = 0; i < pico_protocol::ANGLE_COUNT; ++i) {
+        const auto id = static_cast<SensorVoting::Angle>(i);
+
+        if (sensorVoting_.isValid(id)) {
+            frame.valid_mask |= static_cast<uint8_t>(1U << i);
+            frame.angles[i] = sensorVoting_.getAngle(id);
+        }
+    }
+
+    uint8_t payload[pico_protocol::VOTED_ANGLES_BYTES];
+    uint8_t wire[pico_protocol::MAX_FRAME_BYTES];
+
+    if (!frame.serialize(payload, sizeof(payload))) return;
+
+    const size_t size = pico_protocol::encode(
+        pico_protocol::Type::VotedAngles,
+        payload,
+        sizeof(payload),
+        wire,
+        sizeof(wire)
+    );
+
+    _writePacket(wire, size);
+}
+
+bool SerialProcessor::sendLog(
+    pico_protocol::Level level, const char* text) {
+
+    uint8_t wire[pico_protocol::MAX_FRAME_BYTES];
+
+    const size_t size = pico_protocol::encode_log(
+        level,
+        text,
+        std::strlen(text),
+        wire,
+        sizeof(wire)
+    );
+
+    return _writePacket(wire, size);
+}
+
+void SerialProcessor::_reportSensorFailures() {
+    using Angle = SensorVoting::Angle;
+    using Source = SensorVoting::Source;
+    using State = SensorVoting::State;
+
+    static struct {
+        Angle angle;
+        Source source;
+        const char* message;
+        bool reported;
+    } sensors[] = {
+        {Angle::ShoulderLeft, Source::Analog, "Left analog", false},
+        {Angle::ShoulderLeft, Source::MPU,    "Left shoulder MPU", false},
+        {Angle::ShoulderRight, Source::Analog, "Right analog", false},
+        {Angle::ShoulderRight, Source::MPU,    "Right shoulder MPU", false},
+        {Angle::FootLeft, Source::MPU,  "Left foot MPU", false},
+        {Angle::FootRight, Source::MPU, "Right foot MPU", false},
+        {Angle::Head, Source::MPU,     "Head MPU", false}
+    };
+
+    for (auto& sensor : sensors) {
+        const auto status = sensorVoting_.getStatus(
+            sensor.angle, sensor.source);
+
+        // Allow another notification after successful recovery.
+        if (status.state == State::Valid) {
+            sensor.reported = false;
+            continue;
+        }
+
+        // Do not repeatedly log unsuccessful recovery attempts.
+        if (status.state == State::Recovering ||
+            sensor.reported) continue;
+
+        const bool hardFail = status.state == State::HardFailed;
+
+        char msg[128];
+
+        snprintf(msg, sizeof(msg),
+                "%s: %s | Fault=%u | Failures=%u",
+                sensor.message,
+                hardFail ? "Hard fail" : "Invalid",
+                static_cast<unsigned>(status.fault),
+                static_cast<unsigned>(status.failCount));
+
+        sensor.reported = sendLog(
+            hardFail ? pico_protocol::Level::Error
+                    : pico_protocol::Level::Warn,
+            msg);
+    }
+}
+>>>>>>> refactor/motorControlPico
