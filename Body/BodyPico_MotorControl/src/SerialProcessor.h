@@ -14,10 +14,10 @@
 
 #define VOTED_SEND_PERIOD_MS 20U
 
-#define SHOULDER_L_POS_0 2006
-#define SHOULDER_L_POS_1 1592
-#define SHOULDER_R_POS_0 2006
-#define SHOULDER_R_POS_1 1592
+#define SHOULDER_L_POS_0 1790
+#define SHOULDER_L_POS_1 1563
+#define SHOULDER_R_POS_0 3270
+#define SHOULDER_R_POS_1 3043
 struct Motors
 {
     // Order matches motor index mapping:

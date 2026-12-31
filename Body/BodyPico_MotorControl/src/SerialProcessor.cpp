@@ -136,6 +136,24 @@ void SerialProcessor::updateMotors() {
     //     motor_ptrs_[i]->update();
     // }
     sensorVoting_.update();
+    // Temporary analog sensor calibration output
+static uint32_t lastCalibrationPrint = 0;
+const uint32_t now = millis();
+
+if (now - lastCalibrationPrint >= 1000U) {
+    lastCalibrationPrint = now;
+
+    char msg[128];
+
+    snprintf(msg, sizeof(msg),
+             "Left: Raw=%u Angle=%.2f | Right: Raw=%u Angle=%.2f",
+             static_cast<unsigned>(shoulderPotLeft_.getRawValue()),
+             shoulderPotLeft_.getAngle(),
+             static_cast<unsigned>(shoulderPotRight_.getRawValue()),
+             shoulderPotRight_.getAngle());
+
+    sendLog(pico_protocol::Level::Info, msg);
+}
     _sendVotedAngles();
     _reportSensorFailures();
 }
