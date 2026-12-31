@@ -128,13 +128,13 @@ void SerialProcessor::process() {
 void SerialProcessor::updateMotors() {
     //motors_.shoulderLeft.tryHoming();
     //motors_.shoulderRight.tryHoming();
-    // for (size_t i = 0; i < MOTOR_COUNT; ++i) {
-    //     if (!motor_allowed_[i]) {
-    //         _stopMotorForSafety(i);
-    //     }
+    for (size_t i = 0; i < MOTOR_COUNT; ++i) {
+        if (!motor_allowed_[i]) {
+            _stopMotorForSafety(i);
+        }
 
-    //     motor_ptrs_[i]->update();
-    // }
+        motor_ptrs_[i]->update();
+    }
     sensorVoting_.update();
     _sendVotedAngles();
     _reportSensorFailures();
@@ -275,8 +275,6 @@ void SerialProcessor::_handleImuFrame() {
         imus_[i].setData(accel_x, accel_y, accel_z, ts_ms);
     }
 }
-<<<<<<< HEAD
-=======
 
 bool SerialProcessor::_writePacket(
     const uint8_t* data, size_t size) {
@@ -393,4 +391,3 @@ void SerialProcessor::_reportSensorFailures() {
             msg);
     }
 }
->>>>>>> refactor/motorControlPico

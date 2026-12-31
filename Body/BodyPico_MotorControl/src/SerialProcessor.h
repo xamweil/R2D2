@@ -82,17 +82,10 @@ class SerialProcessor {
 
         // Safety mask for development
         std::array<bool, MOTOR_COUNT> motor_allowed_ = {
-<<<<<<< HEAD
             true,  // middle leg
             true,   // head
-            true,  // shoulder_l
-            true,  // shoulder_r
-=======
-            false,  // mid
-            false,   // head
             false,  // shoulder_l
             false,  // shoulder_r
->>>>>>> refactor/motorControlPico
         };
 
         void _resetParser();
@@ -100,12 +93,8 @@ class SerialProcessor {
 
         void _handleMotorFrame();
         void _handleImuFrame();
-<<<<<<< HEAD
-};
-=======
 
         void _sendVotedAngles();
         void _reportSensorFailures();
         bool _writePacket(const uint8_t* data, size_t size);
 };
->>>>>>> refactor/motorControlPico

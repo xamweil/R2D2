@@ -18,7 +18,7 @@ if [ ! -f "install/setup.bash" ] || [ -z "$(ls -A build 2>/dev/null)" ]; then
   echo "[auto_launch] Building workspace (merged install, symlink)…"
   # One build, one consistent install prefix to get custom message type ref in setup.bash:
   colcon build --merge-install \
-  --packages-select tcp_msg serial_msg body_imu_bus motor_control drive_control
+    --packages-select tcp_msg serial_msg leg_msg body_imu_bus motor_control drive_control
 else
   echo "[auto_launch] Using existing build/install."
 fi
@@ -43,7 +43,7 @@ run_body_imu_bus() {
       -p mux_address:=${mux_addr} \
       -p poll_rate_hz:=${rate} \
       -p init_retry_interval_sec:=${retry} \
-      >> "${logfile}" 2>&1 || true
+      >>"${logfile}" 2>&1 || true
 
     rc=$?
     echo "[body_imu_bus] $(date +'%F %T') exited (rc=${rc}); retrying in 2s…" | tee -a "${logfile}"
@@ -60,7 +60,7 @@ run_motor_control() {
     echo "[motor_control] $(date +'%F %T') starting process…"
     set +e
     stdbuf -oL -eL ros2 run motor_control motor_control \
-      >> "${logfile}" 2>&1
+      >>"${logfile}" 2>&1
 
     rc=$?
     set -e
@@ -78,7 +78,7 @@ run_drive_control() {
     echo "[drive_control] $(date +'%F %T') starting process…"
     set +e
     stdbuf -oL -eL ros2 launch drive_control launch.py \
-      >> "${logfile}" 2>&1
+      >>"${logfile}" 2>&1
 
     rc=$?
     set -e
@@ -104,3 +104,4 @@ pids+=($!)
 # Keep PID 1 alive
 wait -n || true
 wait
+
