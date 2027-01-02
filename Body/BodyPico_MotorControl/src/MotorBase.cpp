@@ -59,12 +59,12 @@ void MotorBase::_setupBase() {
     delay(10);
 }
 
-void MotorBase::_applyMotorState() {
+void MotorBase::_applyMotorState(bool holdingTorque) {
     digitalWrite(_directionPin, _direction ? HIGH : LOW);
 
     if (!_enabled || _frequency == 0) {
         pwm->setPWM(_pulsePin, 1000.0f, 0.0f);
-        digitalWrite(_enablePin, HIGH);   // disabled
+        digitalWrite(_enablePin, (_enabled && holdingTorque) ? LOW : HIGH);
     } else {
         pwm->setPWM(_pulsePin, static_cast<float>(_frequency), 50.0f);
         digitalWrite(_enablePin, LOW);    // enabled

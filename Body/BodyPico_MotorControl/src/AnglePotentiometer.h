@@ -5,7 +5,12 @@
 #include <Arduino.h>
 
 #define CALLIBRATION_POINT0 0.0f
-#define CALLIBRATION_POINT1 -20.0f
+#define CALLIBRATION_POINT1 -28.0f
+
+#define SHOULDER_L_POS_0 603
+#define SHOULDER_L_POS_1 285
+#define SHOULDER_R_POS_0 3278
+#define SHOULDER_R_POS_1 2960
 
 class AnglePotentiometer {
 public:

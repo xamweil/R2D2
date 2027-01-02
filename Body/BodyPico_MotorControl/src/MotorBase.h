@@ -31,7 +31,7 @@ public:
 
 protected:
     void _setupBase();
-    void _applyMotorState();
+    void _applyMotorState(bool holdingTorque = false);
     void _stepUpdate(uint64_t dt_us);
     void _angleUpdate();
 

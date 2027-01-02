@@ -30,26 +30,31 @@
 SerialProcessor::SerialProcessor()
     : imus_{},
     sensorVoting_{SensorVoting::Inputs{
-          imus_[IMU_BODY],
-          imus_[IMU_LEG_L_LEG],
-          imus_[IMU_LEG_R_LEG],
-          imus_[IMU_LEG_L_FOOT],
-          imus_[IMU_LEG_R_FOOT],
-          imus_[IMU_HEAD],
-          shoulderPotLeft_,
-          shoulderPotRight_
+        imus_[IMU_BODY],
+        imus_[IMU_LEG_L_LEG],
+        imus_[IMU_LEG_R_LEG],
+        imus_[IMU_LEG_L_FOOT],
+        imus_[IMU_LEG_R_FOOT],
+        imus_[IMU_HEAD],
+        shoulderPotLeft_,
+        shoulderPotRight_
       }},
-      motors_{
-          HeadMotor(2, 6, 21, 200),                              // middleLeg (index 0)
-          HeadMotor(3, 7, 20, 200 * 8),                          // head      (index 1)
-          ShoulderMotor(4, 8, 19, 200*16, imus_[IMU_BODY], imus_[IMU_LEG_L_LEG], -30, 15), // left
-          ShoulderMotor(5, 9, 18, 200*16, imus_[IMU_BODY], imus_[IMU_LEG_R_LEG], -30, 15)  // right
+    motors_{
+        HeadMotor(2, 6, 21, 200),                              // middleLeg (index 0)
+        HeadMotor(3, 7, 20, 200 * 8),                          // head      (index 1)
+        ShoulderMotor(4, 8, 19, 200 * 16, false), // Left
+        ShoulderMotor(5, 9, 18, 200 * 16, true)   // Right
       },
-      motor_ptrs_{
-          &motors_.middleLeg,
-          &motors_.head,
-          &motors_.shoulderLeft,
-          &motors_.shoulderRight
+    shoulderController_{
+          motors_.shoulderLeft,
+          motors_.shoulderRight,
+          sensorVoting_
+      },
+    motor_ptrs_{
+        &motors_.middleLeg,
+        &motors_.head,
+        &motors_.shoulderLeft,
+        &motors_.shoulderRight
       }
 {
 }
@@ -62,6 +67,8 @@ void SerialProcessor::setup() {
 
     /* Sensor Voting */
     sensorVoting_.setup();
+
+    shoulderController_.update(motor_allowed_[2] && motor_allowed_[3]);
 
     // Only head motor active for now
     // if (motor_allowed_[1]) {
@@ -126,36 +133,102 @@ void SerialProcessor::process() {
 }
 
 void SerialProcessor::updateMotors() {
-    //motors_.shoulderLeft.tryHoming();
-    //motors_.shoulderRight.tryHoming();
-    // for (size_t i = 0; i < MOTOR_COUNT; ++i) {
-    //     if (!motor_allowed_[i]) {
-    //         _stopMotorForSafety(i);
-    //     }
 
-    //     motor_ptrs_[i]->update();
-    // }
     sensorVoting_.update();
-    // Temporary analog sensor calibration output
-static uint32_t lastCalibrationPrint = 0;
-const uint32_t now = millis();
+    // Temporary left analog sensor fault diagnostics.
+    {
+        static uint16_t lastFailures = 0;
+        static uint16_t previousRaw = 0;
+        static float previousAngle = 0.0f;
+        static uint32_t previousMs = 0;
 
-if (now - lastCalibrationPrint >= 1000U) {
-    lastCalibrationPrint = now;
+        const uint16_t raw = shoulderPotLeft_.getRawValue();
+        const float angle = shoulderPotLeft_.getAngle();
+        const uint32_t now = millis();
 
-    char msg[128];
+        const auto status = sensorVoting_.getStatus(
+            SensorVoting::Angle::ShoulderLeft,
+            SensorVoting::Source::Analog);
 
-    snprintf(msg, sizeof(msg),
-             "Left: Raw=%u Angle=%.2f | Right: Raw=%u Angle=%.2f",
-             static_cast<unsigned>(shoulderPotLeft_.getRawValue()),
-             shoulderPotLeft_.getAngle(),
-             static_cast<unsigned>(shoulderPotRight_.getRawValue()),
-             shoulderPotRight_.getAngle());
+        if (status.failCount > lastFailures &&
+            status.fault == SensorVoting::Fault::Change) {
 
-    sendLog(pico_protocol::Level::Info, msg);
-}
+            char msg[128];
+
+            snprintf(msg, sizeof(msg),
+                "Left analog: Raw=%u->%u Angle=%.2f->%.2f "
+                "Delta=%.2f dt=%lums",
+                static_cast<unsigned>(previousRaw),
+                static_cast<unsigned>(raw),
+                previousAngle,
+                angle,
+                fabsf(angle - previousAngle),
+                static_cast<unsigned long>(now - previousMs));
+
+            sendLog(pico_protocol::Level::Warn, msg);
+        }
+
+        lastFailures = status.failCount;
+        previousRaw = raw;
+        previousAngle = angle;
+        previousMs = now;
+    }
+    /* ====== END printout ==== */
+
+    shoulderController_.update(motor_allowed_[2] &&
+                               motor_allowed_[3]);
+
+    // Head and middle leg
+    for (size_t i = 0; i < 2; ++i) {
+        if (!motor_allowed_[i]) continue;
+
+        motor_ptrs_[i]->update();
+    }
+
+    // START: Temporary analog sensor calibration output
+    static uint32_t lastCalibrationPrint = 0;
+    const uint32_t now = millis();
+
+    if (now - lastCalibrationPrint >= 1000U) {
+        lastCalibrationPrint = now;
+
+        char msg[128];
+
+        using Angle = SensorVoting::Angle;
+        using Source = SensorVoting::Source;
+
+        const auto left = sensorVoting_.getStatus(
+            Angle::ShoulderLeft, Source::Analog);
+
+        const auto right = sensorVoting_.getStatus(
+            Angle::ShoulderRight, Source::Analog);
+
+        snprintf(msg, sizeof(msg),
+            "Analog L: State=%u Fault=%u Failures=%u | "
+            "R: State=%u Fault=%u Failures=%u",
+            static_cast<unsigned>(left.state),
+            static_cast<unsigned>(left.fault),
+            static_cast<unsigned>(left.failCount),
+            static_cast<unsigned>(right.state),
+            static_cast<unsigned>(right.fault),
+            static_cast<unsigned>(right.failCount));
+
+        sendLog(pico_protocol::Level::Info, msg);
+
+        snprintf(msg, sizeof(msg),
+            "Left: Raw=%u Angle=%.2f | Right: Raw=%u Angle=%.2f",
+            static_cast<unsigned>(shoulderPotLeft_.getRawValue()),
+            shoulderPotLeft_.getAngle(),
+            static_cast<unsigned>(shoulderPotRight_.getRawValue()),
+            shoulderPotRight_.getAngle());
+
+        sendLog(pico_protocol::Level::Info, msg);
+    }
+    // END: Temporary analog sensor calibration output
+
     _sendVotedAngles();
     _reportSensorFailures();
+    _reportShoulderState();
 }
 
 void SerialProcessor::_stopMotorForSafety(size_t motorIndex) {
@@ -178,8 +251,11 @@ void SerialProcessor::_handleMotorFrame() {
         (static_cast<uint32_t>(buffer_[2]) << 16) |
         (static_cast<uint32_t>(buffer_[3]) << 24);
 
-    // 4 motors are handled on the Pico
-    for (size_t i = 0; i < MOTOR_COUNT; ++i) {
+    /* 4 motors are handled on the Pico, but only head and middle leg are directly updated. 
+     * Shoulder managed by Shoulder controller
+     * TODO: Think of something that makes it one list to iterate over again..
+    */
+    for (size_t i = 0; i < MOTOR_COUNT - 2; ++i) {
         MotorBase* motor = motor_ptrs_[i];
 
         // Safety lock for development-disabled motors
@@ -226,34 +302,25 @@ void SerialProcessor::_handleMotorFrame() {
                 hm->setTargetVelocity(velocity);
             } 
         }
-        // Shoulders are always angle-controlled
-        else if (i == 2 || i==3) {
-            ShoulderMotor* sm = (i == 2) ? &motors_.shoulderLeft
-                                         : &motors_.shoulderRight;
-
-            if (angle_set && sm->isHomed() && !sm->isMoving()) {
-
-                if (!sm->angleConsistent()) {
-                    sm->setTargetVelocity(0);
-                    continue;
-                }
-
-                if (angle<=sm->getMinAngle()) angle = sm->getMinAngle();
-                if (angle>=sm->getMaxAngle()) angle = sm->getMaxAngle();
-                sm->setTargetAngle(angle);
-
-                if (velocity_set) {
-                    sm->setTargetVelocity(velocity);
-                } else {
-                    sm->setTargetVelocity(50);
-                }
-            } 
-            else if (sm->isHomed() && !sm->isMoving()) {
-                // velocity-only makes no sense for shoulders
-                sm->setTargetVelocity(0);
-            }
-        }
     }
+    ShoulderController::Command commands[2]{};
+
+    for (size_t side = 0; side < 2; ++side) {
+        const size_t i = side + 2;
+        const uint32_t bits = (control >> (i * 4)) & 0x0F;
+        const size_t off = 4 + i * 5;
+
+        auto& cmd = commands[side];
+
+        cmd.enabled = (bits & (1U << 0)) != 0;
+        cmd.angleSet = (bits & (1U << 2)) != 0;
+        cmd.velocitySet = (bits & (1U << 3)) != 0;
+
+        std::memcpy(&cmd.angle, &buffer_[off], sizeof(cmd.angle));
+        cmd.velocity = buffer_[off + 4];
+    }
+
+    shoulderController_.setCommand(commands[0], commands[1]);
 }
 
 void SerialProcessor::_handleImuFrame() {
@@ -336,6 +403,7 @@ void SerialProcessor::_sendVotedAngles() {
     _writePacket(wire, size);
 }
 
+/* ======== Everything below is debugging only ===========*/
 bool SerialProcessor::sendLog(
     pico_protocol::Level level, const char* text) {
 
@@ -401,5 +469,54 @@ void SerialProcessor::_reportSensorFailures() {
             hardFail ? pico_protocol::Level::Error
                     : pico_protocol::Level::Warn,
             msg);
+    }
+}
+
+void SerialProcessor::_reportShoulderState() {
+    using State = ShoulderController::State;
+    using Fault = ShoulderController::Fault;
+
+    static State lastState = State::Disabled;
+    static Fault lastFault = Fault::None;
+
+    const auto state = shoulderController_.getState();
+    const auto fault = shoulderController_.getFault();
+
+    if (state != lastState || fault != lastFault) {
+
+        const auto level =
+            state == State::HardFailed ? pico_protocol::Level::Error :
+            state == State::Passivated ? pico_protocol::Level::Warn :
+                                        pico_protocol::Level::Info;
+
+        char msg[128];
+
+        const float left = sensorVoting_.getAngle(
+            SensorVoting::Angle::ShoulderLeft);
+
+        const float right = sensorVoting_.getAngle(
+            SensorVoting::Angle::ShoulderRight);
+
+        snprintf(msg, sizeof(msg),
+            "Shoulders: %s | Reason: %s | L=%.2f R=%.2f Diff=%.2f",
+            ShoulderController::stateName(state),
+            ShoulderController::faultName(fault),
+            left, right, fabsf(left - right));
+
+        if (sendLog(level, msg)) {
+            lastState = state;
+            lastFault = fault;
+        }
+    }
+
+    // Report rejected movement commands.
+    static const char* lastCommandFault = nullptr;
+    const char* commandFault = shoulderController_.getCommandFault();
+
+    if (!commandFault) {
+        lastCommandFault = nullptr;
+    } else if (commandFault != lastCommandFault &&
+               sendLog(pico_protocol::Level::Warn, commandFault)) {
+        lastCommandFault = commandFault;
     }
 }

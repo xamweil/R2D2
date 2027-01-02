@@ -1,4 +1,5 @@
 #include "AnglePotentiometer.h"
+#include <algorithm>
 
 AnglePotentiometer::AnglePotentiometer(uint8_t pin, uint16_t calibration0, uint16_t calibration1): 
     _pin(pin),
@@ -16,7 +17,14 @@ void AnglePotentiometer::setup() {
 }
 
 void AnglePotentiometer::update() {
-    _rawValue = analogRead(_pin);
+    uint16_t samples[5];
+
+    for (auto& sample : samples) {
+        sample = analogRead(_pin);
+    }
+
+    std::sort(samples, samples + 5);
+    _rawValue = samples[2];
     const float raw = _rawValue;
 
     if (_angleFactor == 0.0f) return;

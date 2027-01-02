@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define VOTED_SEND_PERIOD_MS 20U
+
 #define ADC_RESOLUTION_BITS         12
 #define ADC_RAW_MIN                 0U
 #define ADC_RAW_MAX                 ((1U << ADC_RESOLUTION_BITS) - 1U)
@@ -32,12 +34,36 @@ struct SensorLimits {
 class SensorVoting {
 public:
     enum class Angle : uint8_t {
-        ShoulderLeft, ShoulderRight, FootLeft, FootRight, Head, Count // Head = tilt, not yaw
+        ShoulderLeft  = 0,
+        ShoulderRight = 1,
+        FootLeft      = 2,
+        FootRight     = 3,
+        Head          = 4, // Head = tilt, not yaw
+        Count         = 5
     };
-    enum class Source : uint8_t { None, Analog, MPU };
-    enum class State : uint8_t { Invalid, Recovering, Valid, HardFailed };
+
+    enum class Source : uint8_t {
+        None   = 0,
+        Analog = 1,
+        MPU    = 2
+    };
+
+    enum class State : uint8_t {
+        Invalid    = 0,
+        Recovering = 1,
+        Valid      = 2,
+        HardFailed = 3
+    };
+
     enum class Fault : uint8_t {
-        None, NoData, Timeout, Position, Change, Configuration, MpuGeometry, MpuSkew
+        None          = 0,
+        NoData        = 1,
+        Timeout       = 2,
+        Position      = 3,
+        Change        = 4,
+        Configuration = 5,
+        MpuGeometry   = 6,
+        MpuSkew       = 7
     };
 
     struct Inputs {
@@ -59,8 +85,8 @@ public:
 
     // Independently configurable limits for all seven sources.
     struct Config {
-        SensorLimits shoulderLeftAnalog {-45, 10, 75, 2, 500, 500, 5};
-        SensorLimits shoulderRightAnalog{-45, 10, 75, 2, 500, 500, 5};
+        SensorLimits shoulderLeftAnalog {-45, 10, 75, 3, 500, 500, 5};
+        SensorLimits shoulderRightAnalog{-45, 10, 75, 3, 500, 500, 5};
         MpuConfig shoulderLeftMpu {{-45, 10, 75, 10, 500, 500, 5}};
         MpuConfig shoulderRightMpu{{-45, 10, 75, 10, 500, 500, 5}};
         MpuConfig footLeftMpu {{-90, 90, 180, 10, 500, 500, 5}};
@@ -120,8 +146,14 @@ private:
     const MPUData& _body;
     const uint32_t _maxMpuSkewMs;
     enum SignalIndex : size_t {
-        LEFT_ANALOG, LEFT_MPU, RIGHT_ANALOG, RIGHT_MPU,
-        FOOT_LEFT_MPU, FOOT_RIGHT_MPU, HEAD_MPU, SIGNAL_COUNT
+        LEFT_ANALOG    = 0,
+        LEFT_MPU       = 1,
+        RIGHT_ANALOG   = 2,
+        RIGHT_MPU      = 3,
+        FOOT_LEFT_MPU  = 4,
+        FOOT_RIGHT_MPU = 5,
+        HEAD_MPU       = 6,
+        SIGNAL_COUNT   = 7
     };
     Signal _signals[SIGNAL_COUNT];
     Channel _channels[ANGLE_COUNT];

@@ -12,12 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#define VOTED_SEND_PERIOD_MS 20U
-
-#define SHOULDER_L_POS_0 1790
-#define SHOULDER_L_POS_1 1563
-#define SHOULDER_R_POS_0 3270
-#define SHOULDER_R_POS_1 3043
 struct Motors
 {
     // Order matches motor index mapping:
@@ -77,14 +71,15 @@ class SerialProcessor {
         
         SensorVoting sensorVoting_;
         Motors motors_;
+        ShoulderController shoulderController_;
         std::array<MotorBase*, MOTOR_COUNT> motor_ptrs_{};
 
         // Safety mask for development
         std::array<bool, MOTOR_COUNT> motor_allowed_ = {
             false,  // mid
-            false,   // head
-            false,  // shoulder_l
-            false,  // shoulder_r
+            true,   // head
+            true,  // shoulder_l
+            true,  // shoulder_r
         };
 
         void _resetParser();
@@ -93,6 +88,7 @@ class SerialProcessor {
         void _handleMotorFrame();
         void _handleImuFrame();
 
+        void _reportShoulderState();
         void _sendVotedAngles();
         void _reportSensorFailures();
         bool _writePacket(const uint8_t* data, size_t size);
